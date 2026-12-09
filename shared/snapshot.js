@@ -5,7 +5,7 @@
 import { enHash } from "./hash.js";
 
 export const UPSTREAM_DB_URL =
-  "https://raw.githubusercontent.com/AlfaazPlus/QuranApp/master/app/src/main/assets/db/topics.db";
+  "https://raw.githubusercontent.com/AlfaazPlus/QuranApp/master/shared/src/commonMain/composeResources/files/db/topics.db";
 
 /** Turns a github.com/.../blob/... page URL into the downloadable raw URL (other URLs are returned unchanged). */
 export function toRawUrl(url) {

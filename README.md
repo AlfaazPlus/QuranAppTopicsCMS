@@ -5,7 +5,7 @@
 
 Reference notes for `topics.db` and how QuranApp consumes it in Compose.
 
-**DB path:** see [`db_path.txt`](db_path.txt) → `app/src/main/assets/db/topics.db`  
+**DB path:** see [`db_path.txt`](db_path.txt) → `shared/src/commonMain/composeResources/files/db/topics.db`  
 **App entry:** `ActivityQuranicTopics` → `QuranicTopicsScreen`
 
 ---
@@ -74,7 +74,7 @@ ActivityQuranicTopics
             │
 QuranicTopicsViewModel
             │
-TopicsRepository  ←  TopicsDao (Room)  ←  assets/db/topics.db
+TopicsRepository  ←  TopicsDao (Room)  ←  composeResources/files/db/topics.db
 ```
 
 ### Screens (`compose/screens/quranictopics/`)
@@ -92,7 +92,7 @@ UI pieces live under `compose/components/quranic_topics/` (`Hero`, `TopicCards`,
 
 | Piece | Role |
 |---|---|
-| `TopicsDatabase` | Room DB, `createFromAsset("db/topics.db")` |
+| `TopicsDatabase` | Room DB, installed from bundled `files/db/topics.db` |
 | `TopicsDao` | Roots, children, verses, related, hierarchy edges, search candidates |
 | `TopicsRepository` | Language (`en` only for now), supplemental assignment, search scoring/paths, verse previews via translation factory |
 | `QuranicTopicsViewModel` | Roots + detail cache (capped), maps rows → `TopicNode` |
@@ -139,16 +139,16 @@ Empty leaf titles that look like “see X” redirects may navigate to a matchin
 ## Key source paths (QuranApp)
 
 ```
-app/src/main/assets/db/topics.db
+shared/src/commonMain/composeResources/files/db/topics.db
 app/.../activities/reference/ActivityQuranicTopics.kt
 app/.../compose/screens/quranictopics/
 app/.../compose/components/quranic_topics/
 app/.../viewModels/QuranicTopicsViewModel.kt
-app/.../repository/TopicsRepository.kt
-app/.../db/TopicsDatabase.kt
-app/.../db/dao/TopicsDao.kt
-app/.../db/entities/topics/
-app/.../db/DatabaseProvider.kt          # getTopicsRepository / createFromAsset
+shared/.../repository/TopicsRepository.kt
+shared/.../db/TopicsDatabase.kt
+shared/.../db/dao/TopicsDao.kt
+shared/.../db/entities/topics/
+shared/.../db/DatabaseProvider.kt       # getTopicsRepository / installBundledDatabase
 ```
 
 ---
