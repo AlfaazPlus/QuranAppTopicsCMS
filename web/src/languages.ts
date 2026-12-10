@@ -5,7 +5,8 @@ export interface LangInfo {
   native?: string;
 }
 
-// Mirrors QuranApp's app/src/main/res/values/available_locales.xml (English is the source text, so it is omitted).
+// Mirrors QuranApp composeResources values-* (+ AppLanguageOptions.kt for native names).
+// English is the source text, so it is omitted.
 const L = (code: string, name: string, native: string, dir: "ltr" | "rtl" = "ltr"): LangInfo => ({ code, name, native, dir });
 
 export const COMMON_LANGUAGES: LangInfo[] = [
@@ -18,11 +19,13 @@ export const COMMON_LANGUAGES: LangInfo[] = [
   L("fil", "Filipino", "Filipino"),
   L("fr", "French", "Français"),
   L("gu", "Gujarati", "ગુજરાતી"),
+  L("ha", "Hausa", "Hausa"),
   L("hi", "Hindi", "हिन्दी"),
   L("id", "Indonesian", "Indonesian"),
   L("it", "Italian", "Italiano"),
   L("ky", "Kyrgyz", "Кыргызча"),
   L("ml", "Malayalam", "മലയാളം"),
+  L("pl", "Polish", "Polski"),
   L("pt", "Portuguese", "Português"),
   L("ru", "Russian", "Русский"),
   L("sd", "Sindhi", "سنڌي", "rtl"),

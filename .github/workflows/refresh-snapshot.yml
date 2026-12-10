@@ -1,8 +1,8 @@
 name: Refresh topics snapshot
 
-# Keeps web/public/topics.json in sync with the upstream QuranApp topics.db so that
-# translation validation (slug checks, stale detection) runs against current data.
-# Most days this is a cheap HEAD + ETag compare and exits without downloading the DB.
+# One daily job for upstream QuranApp:
+# - topics.db → web/public/topics.json (cheap HEAD + ETag; download only when it changed)
+# - composeResources values-* → web/src/languages.ts (additive; never removes a language)
 on:
   schedule:
     - cron: "17 3 * * *" # daily
@@ -26,6 +26,10 @@ jobs:
         id: check
         run: npm run check:upstream
 
+      - name: Sync languages from upstream
+        id: sync
+        run: npm run sync:languages
+
       - name: Build snapshot from upstream topics.db
         if: steps.check.outputs.changed == 'true'
         run: npm run snapshot:upstream
@@ -46,14 +50,18 @@ jobs:
           '
 
       - name: Open pull request
-        if: steps.check.outputs.changed == 'true' && steps.diff.outputs.changed == 'true'
+        if: steps.sync.outputs.changed == 'true' || steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v6
         with:
-          commit-message: "Refresh topics snapshot from upstream topics.db"
-          title: "Refresh topics snapshot from upstream"
+          commit-message: "Sync upstream QuranApp topics and languages"
+          title: "Sync upstream topics and languages"
           body: |
-            Automated refresh of `web/public/topics.json` from the upstream QuranApp `topics.db`.
-            Existing translation files may now report stale entries; review the validation comment.
+            Automated sync from upstream QuranApp.
+
+            - `web/public/topics.json` is refreshed when `topics.db` changes. Existing translation files may then report stale entries.
+            - `web/src/languages.ts` only gains languages that appear under `composeResources/values-*`. Existing CMS languages are never removed.
           branch: automation/refresh-topics-snapshot
           delete-branch: true
-          add-paths: web/public/topics.json
+          add-paths: |
+            web/public/topics.json
+            web/src/languages.ts
