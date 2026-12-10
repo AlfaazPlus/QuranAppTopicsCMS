@@ -38,6 +38,29 @@ export function Submit({ onClose }: { onClose: () => void }) {
   const text = prText(draft, check.count, check.stale);
   const blocked = check.errors.length > 0 || check.count === 0;
 
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  const shareDownload = async () => {
+    exportFile();
+    try {
+      await navigator.clipboard.writeText(`${text.title}\n\n${text.body}`);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {}
+  };
+
+  const openIssue = async () => {
+    exportFile();
+    const issueUrl = new URL(`https://github.com/${repo}/issues/new`);
+    issueUrl.searchParams.set("title", text.title);
+    issueUrl.searchParams.set(
+      "body",
+      `${text.body}\n\n> Attach \`${draft.lang}.json\` by dragging it into this comment box.`,
+    );
+    window.open(issueUrl.toString(), "_blank", "noopener");
+    setGuided(true);
+  };
+
   const guidedUpload = async () => {
     exportFile();
     try {
@@ -102,59 +125,66 @@ export function Submit({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
-            <h4>Submit with GitHub token (one click)</h4>
-            <label>
-              Token{" "}
-              <a href={TOKEN_URL} target="_blank" rel="noreferrer">
-                create one
-              </a>{" "}
-              <span className="muted small">(public repositories, Contents and Pull requests: read and write)</span>
-              <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="github_pat_..."
-                autoComplete="off"
-                disabled={!!busy}
-              />
-            </label>
+            <h4>Share your translations</h4>
+            <p className="muted small">Download your file and send it via Telegram, Discord, Email, or a GitHub Issue.</p>
             <div className="row">
-              <button className="primary" disabled={blocked || !token.trim() || !!busy} onClick={() => void direct()}>
-                Create pull request
+              <button className="primary" disabled={blocked || !!busy} onClick={() => void shareDownload()}>
+                {copiedSummary ? "Downloaded & copied summary" : `Download ${draft.lang}.json`}
               </button>
-              {saved && (
-                <button
-                  className="link"
-                  disabled={!!busy}
-                  onClick={() => {
-                    void del(TOKEN_KEY);
-                    setToken("");
-                    setSaved(false);
-                  }}
-                >
-                  forget saved token
-                </button>
-              )}
-            </div>
-            <div className="muted small">The token stays in this browser only and is sent only to GitHub.</div>
-            {busy && <div className="note info">{busy}</div>}
-            {error && <div className="note warn">{error}</div>}
-
-            <h4>Or upload manually</h4>
-            <div className="row">
+              <button disabled={blocked || !!busy} onClick={() => void openIssue()}>
+                Share via GitHub Issue
+              </button>
               <button disabled={blocked || !!busy} onClick={() => void guidedUpload()}>
-                Download and open GitHub
+                Upload PR on GitHub
               </button>
             </div>
             {guided && (
-              <ol className="small">
-                <li>
-                  Drag the downloaded <code>{draft.lang}.json</code> into the GitHub page.
-                </li>
-                <li>Paste the copied title and description (already on your clipboard).</li>
-                <li>Click "Create pull request".</li>
-              </ol>
+              <div className="note info small">
+                Downloaded <code>{draft.lang}.json</code>. Drag it into the opened GitHub page to attach it.
+              </div>
             )}
+
+            <details className="submit-advanced">
+              <summary>Direct Pull Request (with GitHub token)</summary>
+              <div style={{ marginTop: 10 }}>
+                <label>
+                  Token{" "}
+                  <a href={TOKEN_URL} target="_blank" rel="noreferrer">
+                    create one
+                  </a>{" "}
+                  <span className="muted small">(public repositories, Contents and Pull requests: read and write)</span>
+                  <input
+                    type="password"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder="github_pat_..."
+                    autoComplete="off"
+                    disabled={!!busy}
+                  />
+                </label>
+                <div className="row">
+                  <button className="primary" disabled={blocked || !token.trim() || !!busy} onClick={() => void direct()}>
+                    Create pull request
+                  </button>
+                  {saved && (
+                    <button
+                      className="link"
+                      disabled={!!busy}
+                      onClick={() => {
+                        void del(TOKEN_KEY);
+                        setToken("");
+                        setSaved(false);
+                      }}
+                    >
+                      forget saved token
+                    </button>
+                  )}
+                </div>
+                <div className="muted small">The token stays in this browser only and is sent only to GitHub.</div>
+                {busy && <div className="note info">{busy}</div>}
+                {error && <div className="note warn">{error}</div>}
+              </div>
+            </details>
 
             <div className="row end">
               <button className="ghost" disabled={!!busy} onClick={onClose}>

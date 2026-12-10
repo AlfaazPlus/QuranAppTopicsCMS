@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LIMITS } from "@shared/translations.js";
+import { checkPlaceholders, TOPICS_COLLECTION } from "@shared/collections.js";
+import { LIMITS, validateFieldValue } from "@shared/translations.js";
 import { typeColor, type Topic } from "./data";
+import { REPO } from "./github";
 import { COMMON_LANGUAGES } from "./languages";
 import { breadcrumb, childrenOf } from "./relations";
 import { RichText } from "./RichText";
@@ -26,10 +28,33 @@ export function Translate({
   onPick: (slug: string | null) => void;
   onBrowse: (slug: string) => void;
 }) {
-  const { idx, lang, draft } = useStore();
+  const { idx, lang, draft, importText } = useStore();
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<Tab>("todo");
   const [type, setType] = useState("");
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  const syncCommunity = async () => {
+    if (!lang || !REPO) return;
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const res = await fetch(`https://raw.githubusercontent.com/${REPO}/main/translations/${lang}.json`);
+      if (res.status === 404) {
+        setSyncMsg("No community file yet.");
+      } else if (!res.ok) {
+        setSyncMsg(`Sync failed (${res.status})`);
+      } else {
+        const r = importText(await res.text(), "merge");
+        setSyncMsg(r.ok ? "Synced community translations." : r.message);
+      }
+    } catch {
+      setSyncMsg("Could not reach GitHub.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const all = useMemo(
     () => idx.snap.topics.filter((t) => t.slug).sort((a, b) => b.ayahs - a.ayahs || a.title.localeCompare(b.title)),
@@ -111,7 +136,13 @@ export function Translate({
             <span>
               <i className="dot dot-app" /> in app {counts.app}
             </span>
+            {REPO && (
+              <button className="link small" style={{ marginLeft: "auto" }} onClick={syncCommunity} disabled={syncing} title="Load community translations from GitHub">
+                {syncing ? "Syncing..." : "Sync latest"}
+              </button>
+            )}
           </div>
+          {syncMsg && <div className="muted small" style={{ marginTop: 4 }}>{syncMsg}</div>}
         </div>
 
         <div className="tabs-row" role="tablist">
@@ -243,6 +274,28 @@ function Workbench({
   onBrowse: (slug: string) => void;
 }) {
   const { idx, lang, draft, setField, removeEntry } = useStore();
+  const [copiedTm, setCopiedTm] = useState<string | null>(null);
+
+  const tmMatches = useMemo(() => {
+    if (!lang || !draft) return [];
+    const words = topic.title
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length >= 3);
+    if (!words.length) return [];
+    const hits: { slug: string; en: string; tr: string; score: number }[] = [];
+    for (const t of idx.snap.topics) {
+      if (!t.slug || t.id === topic.id) continue;
+      const tr = draft.translations[t.slug]?.title?.trim() || t.loc?.[lang]?.title?.trim();
+      if (!tr) continue;
+      const lower = t.title.toLowerCase();
+      let score = 0;
+      for (const w of words) if (lower.includes(w)) score++;
+      if (score > 0) hits.push({ slug: t.slug, en: t.title, tr, score });
+    }
+    return hits.sort((a, b) => b.score - a.score || a.en.length - b.en.length).slice(0, 5);
+  }, [idx, lang, draft, topic]);
+
   if (!lang || !draft || !topic.slug) return null;
 
   const slug = topic.slug;
@@ -273,6 +326,12 @@ function Workbench({
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && onNext) {
           e.preventDefault();
           onNext();
+        } else if (e.altKey && e.key === "ArrowDown" && onNext) {
+          e.preventDefault();
+          onNext();
+        } else if (e.altKey && e.key === "ArrowUp" && onPrev) {
+          e.preventDefault();
+          onPrev();
         }
       }}
     >
@@ -342,6 +401,14 @@ function Workbench({
           const value = entry?.[f.field] ?? "";
           const max = LIMITS[f.field as keyof typeof LIMITS] as number;
           const rowsN = Math.min(10, Math.max(3, Math.ceil((f.source?.length ?? 0) / 70)));
+          const spec = TOPICS_COLLECTION.fields.find((s) => s.key === f.field);
+          const qa = value ? validateFieldValue(value, { key: f.field, maxLen: max, type: spec?.type }) : { errors: [], warnings: [] };
+          const ph = value && f.source ? checkPlaceholders(f.source, value) : { missing: [], extra: [] };
+          const qaWarnings = [
+            ...qa.warnings,
+            ...(ph.missing.length ? [`Missing placeholder: ${ph.missing.join(", ")}`] : []),
+            ...(ph.extra.length ? [`Unexpected placeholder: ${ph.extra.join(", ")}`] : []),
+          ];
           return (
             <div className="compare-row" key={f.field}>
               <div className={`src ${f.field === "title" ? "big" : ""}`}>
@@ -378,6 +445,12 @@ function Workbench({
                     onChange={(e) => setField(topic, f.field, e.target.value)}
                   />
                 )}
+                {qa.errors.map((err) => (
+                  <div key={err} className="qa-msg error">{err}</div>
+                ))}
+                {qaWarnings.map((w) => (
+                  <div key={w} className="qa-msg warn">{w}</div>
+                ))}
               </div>
             </div>
           );
@@ -385,13 +458,60 @@ function Workbench({
       </div>
 
       <div className="bench-foot">
-        {entry && (
-          <button className="ghost danger" onClick={() => removeEntry(slug)}>
-            Clear my translation
+        <div className="bench-actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={!onNext}
+            onClick={onNext}
+            title="Ctrl+Enter"
+          >
+            Save &amp; Next
           </button>
-        )}
-        <span className="muted">Saved automatically</span>
+          <button
+            type="button"
+            onClick={() => {
+              for (const f of fields) if (f.source && !entry?.[f.field]) setField(topic, f.field, f.source);
+            }}
+            title="Copy empty fields from English"
+          >
+            Copy source
+          </button>
+          {entry && (
+            <button type="button" className="ghost danger" onClick={() => removeEntry(slug)}>
+              Clear
+            </button>
+          )}
+        </div>
+        <span className="muted small">Auto-saved · Ctrl+Enter next · Alt+↑/↓</span>
       </div>
+
+      {tmMatches.length > 0 && (
+        <div className="tm-box">
+          <div className="muted small" style={{ fontWeight: 600 }}>
+            Similar translations ({tmMatches.length})
+          </div>
+          <ul className="tm-list">
+            {tmMatches.map((m) => (
+              <li key={m.slug}>
+                <span className="tm-en">{m.en}</span>
+                <span className="tm-tr" dir={draft.dir}>{m.tr}</span>
+                <button
+                  type="button"
+                  className="link small"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(m.tr);
+                    setCopiedTm(m.slug);
+                    window.setTimeout(() => setCopiedTm(null), 1200);
+                  }}
+                >
+                  {copiedTm === m.slug ? "Copied" : "Copy"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

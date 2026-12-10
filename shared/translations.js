@@ -5,6 +5,8 @@
 //   "translations": { "<slug>": { "title": "...", "short_description": "...", "description": "...", "src": "a1b2c3d4" } }
 // }
 
+import { TOPICS_COLLECTION } from "./collections.js";
+
 export const SCHEMA_VERSION = 1;
 export const ALLOWED_FIELDS = ["title", "short_description", "description", "src"];
 export const LIMITS = { title: 150, short_description: 500, description: 2000 };
@@ -15,27 +17,51 @@ export const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 const HTML_RE = /<\/?[a-zA-Z!][^>]*>/;
 
+/**
+ * Validate a single field value against a FieldSpec (for live inline QA in the editor).
+ * @param {string} value
+ * @param {{ key: string, maxLen?: number, type?: string, required?: boolean }} spec
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+export function validateFieldValue(value, spec) {
+  const errors = [];
+  const warnings = [];
+  if (typeof value !== "string") return { errors: [`"${spec.key}" must be a string`], warnings };
+  if (spec.required && !value.trim()) errors.push(`"${spec.key}" is required`);
+  if (spec.maxLen && value.length > spec.maxLen) errors.push(`Exceeds ${spec.maxLen} characters (${value.length}/${spec.maxLen})`);
+  if (CONTROL_RE.test(value)) errors.push(`Contains invalid control characters`);
+  if (spec.type !== "markdown" && HTML_RE.test(value)) errors.push(`Must not contain HTML tags`);
+  if (spec.type === "line" && value.includes("\n")) errors.push(`Must be a single line`);
+  if (value && value !== value.trim()) warnings.push(`Has leading or trailing whitespace`);
+  return { errors, warnings };
+}
+
 /** Build the ordered, normalized file object (sorted keys, only meaningful fields). */
-export function normalizeFile(file) {
+export function normalizeFile(file, fields = TOPICS_COLLECTION.fields) {
+  const fieldKeys = fields.map((f) => f.key);
+  const requiredKey = fields.find((f) => f.required)?.key ?? fieldKeys[0];
   const translations = {};
   for (const slug of Object.keys(file.translations ?? {}).sort()) {
     const e = file.translations[slug];
     const out = {};
-    for (const f of ["title", "short_description", "description"]) {
+    for (const f of fieldKeys) {
       const v = typeof e[f] === "string" ? e[f].trim() : "";
       if (v) out[f] = v;
     }
-    if (!out.title) continue;
+    if (requiredKey && !out[requiredKey]) continue;
+    if (Object.keys(out).length === 0) continue;
     if (e.src) out.src = e.src;
     translations[slug] = out;
   }
-  return {
+  const res = {
     schema: SCHEMA_VERSION,
     lang: file.lang,
     name: file.name,
     dir: file.dir === "rtl" ? "rtl" : "ltr",
     translations,
   };
+  if (file.collection && file.collection !== "topics") res.collection = file.collection;
+  return res;
 }
 
 /**
@@ -64,8 +90,11 @@ export function validateTranslationFile(file, ctx = {}) {
     errors.push(`"translations" must be an object keyed by topic slug`);
     return { errors, warnings, stats };
   }
+  const fields = ctx.fields ?? TOPICS_COLLECTION.fields;
+  const allowedEntryKeys = new Set([...fields.map((f) => f.key), "src"]);
+
   for (const k of Object.keys(file)) {
-    if (!["schema", "lang", "name", "dir", "translations"].includes(k)) errors.push(`Unknown top-level key "${k}"`);
+    if (!["schema", "lang", "name", "dir", "collection", "translations"].includes(k)) errors.push(`Unknown top-level key "${k}"`);
   }
 
   for (const [slug, entry] of Object.entries(file.translations)) {
@@ -80,23 +109,17 @@ export function validateTranslationFile(file, ctx = {}) {
       continue;
     }
     for (const k of Object.keys(entry)) {
-      if (!ALLOWED_FIELDS.includes(k)) errors.push(`${where} field "${k}" is not allowed`);
+      if (!allowedEntryKeys.has(k)) errors.push(`${where} field "${k}" is not allowed`);
     }
-    if (typeof entry.title !== "string" || !entry.title.trim()) {
-      errors.push(`${where} "title" is required`);
-    }
-    for (const f of Object.keys(LIMITS)) {
-      const v = entry[f];
-      if (v === undefined) continue;
-      if (typeof v !== "string") {
-        errors.push(`${where} "${f}" must be a string`);
+    for (const spec of fields) {
+      const v = entry[spec.key];
+      if (v === undefined) {
+        if (spec.required) errors.push(`${where} "${spec.key}" is required`);
         continue;
       }
-      if (v.length > LIMITS[f]) errors.push(`${where} "${f}" exceeds ${LIMITS[f]} characters`);
-      if (CONTROL_RE.test(v)) errors.push(`${where} "${f}" contains control characters`);
-      if (HTML_RE.test(v)) errors.push(`${where} "${f}" must not contain HTML`);
-      if (f === "title" && v.includes("\n")) errors.push(`${where} "title" must be a single line`);
-      if (v !== v.trim()) warnings.push(`${where} "${f}" has leading/trailing whitespace`);
+      const res = validateFieldValue(v, spec);
+      for (const e of res.errors) errors.push(`${where} ${e}`);
+      for (const w of res.warnings) warnings.push(`${where} ${w}`);
     }
     if (entry.src !== undefined) {
       if (typeof entry.src !== "string" || !/^[0-9a-f]{8}$/.test(entry.src)) {

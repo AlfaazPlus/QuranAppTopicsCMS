@@ -36,6 +36,7 @@ interface Ctx {
   lang: string | null;
   languages: LangInfo[];
   draft: DraftFile | undefined;
+  published: Record<string, DraftFile>;
   setLang: (code: string) => void;
   addLanguage: (info: LangInfo) => void;
   setField: (topic: Topic, field: Field, value: string) => void;
@@ -65,6 +66,7 @@ function serialize(d: DraftFile) {
 export function StoreProvider({ idx, children }: { idx: Index; children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, DraftFile>>({});
+  const [published, setPublished] = useState<Record<string, DraftFile>>({});
   const [lang, setLangState] = useState<string | null>(null);
   const [exported, setExported] = useState<Record<string, string>>({});
   const timers = useRef<Record<string, number>>({});
@@ -84,6 +86,22 @@ export function StoreProvider({ idx, children }: { idx: Index; children: ReactNo
       setExported(meta?.exported ?? {});
       setLangState(meta?.lang && loaded[meta.lang] ? meta.lang : (Object.keys(loaded)[0] ?? null));
       setReady(true);
+
+      // Load published on-demand translation packs (synced from translations/*.json at build time).
+      try {
+        const res = await fetch("./published/index.json");
+        if (res.ok) {
+          const langs = (await res.json()) as string[];
+          const pub: Record<string, DraftFile> = {};
+          await Promise.all(
+            langs.map(async (code) => {
+              const r = await fetch(`./published/${code}.json`);
+              if (r.ok) pub[code] = (await r.json()) as DraftFile;
+            }),
+          );
+          setPublished(pub);
+        }
+      } catch {}
     })();
   }, []);
 
@@ -254,9 +272,10 @@ export function StoreProvider({ idx, children }: { idx: Index; children: ReactNo
 
   const languages = useMemo(() => {
     const map = new Map<string, LangInfo>();
+    for (const p of Object.values(published)) map.set(p.lang, { code: p.lang, name: p.name, dir: p.dir });
     for (const d of Object.values(drafts)) map.set(d.lang, { code: d.lang, name: d.name, dir: d.dir });
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [drafts]);
+  }, [drafts, published]);
 
   const draft = lang ? drafts[lang] : undefined;
   const value: Ctx = {
@@ -265,6 +284,7 @@ export function StoreProvider({ idx, children }: { idx: Index; children: ReactNo
     lang,
     languages,
     draft,
+    published,
     setLang,
     addLanguage,
     setField,

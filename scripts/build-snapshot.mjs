@@ -69,3 +69,19 @@ console.log(
     .map(([k, v]) => `${k}=${v.length}`)
     .join(" ")}`,
 );
+
+// Sync translations/*.json into web/public/published/ so on-demand translations are visible in the CMS.
+const trDir = path.join(ROOT, "translations");
+const pubDir = path.join(ROOT, "web", "public", "published");
+fs.mkdirSync(pubDir, { recursive: true });
+const pubLangs = [];
+if (fs.existsSync(trDir)) {
+  for (const name of fs.readdirSync(trDir).sort()) {
+    if (!name.endsWith(".json")) continue;
+    const code = name.slice(0, -5);
+    fs.copyFileSync(path.join(trDir, name), path.join(pubDir, name));
+    pubLangs.push(code);
+  }
+}
+fs.writeFileSync(path.join(pubDir, "index.json"), JSON.stringify(pubLangs));
+console.log(`Synced ${pubLangs.length} published translation pack(s) to web/public/published/`);
