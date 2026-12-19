@@ -29,9 +29,11 @@ export const COMMON_LANGUAGES: LangInfo[] = [
   L("pt", "Portuguese", "Português"),
   L("ru", "Russian", "Русский"),
   L("sd", "Sindhi", "سنڌي", "rtl"),
+  L("sw", "Swahili", "Kiswahili"),
   L("ta", "Tamil", "தமிழ்"),
   L("tr", "Turkish", "Türkçe"),
   L("ur", "Urdu", "اردو", "rtl"),
+  L("uz", "Uzbek", "Oʻzbekcha"),
   L("zh-CN", "Chinese (Simplified)", "简体中文"),
   L("zh-TW", "Chinese (Traditional)", "繁體中文"),
 ];
